@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Product Catalog Editor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            background-color: #f3f4f6;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        .a4-page {
+            width: 210mm;
+            min-height: 297mm;
+            padding: 15mm;
+            margin: 20px auto;
+            background: white;
+            box-shadow: 0 0 20px rgba(0,0,0,0.15);
+            position: relative;
+            box-sizing: border-box;
+        }
+
+        .product-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 25px;
+        }
+
+        .product-card {
+            border: 1px solid #e5e7eb;
+            border-radius: 16px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: #fafafa;
+            transition: transform 0.2s, box-shadow 0.2s;
+            position: relative;
+        }
+
+        .product-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.12);
+            border-color: #3b82f6;
+        }
+
+        .product-image-container {
+            width: 100%;
+            height: 350px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            border-radius: 12px;
+            background: #fff;
+            margin-bottom: 16px;
+            border: 2px dashed #ccc;
+            cursor: pointer;
+            transition: border-color 0.3s;
+        }
+
+        .product-image-container:hover {
+            border-color: #3b82f6;
+        }
+
+        .product-image {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+
+        .upload-placeholder {
+            text-align: center;
+            color: #9ca3af;
+            pointer-events: none;
+        }
+
+        .product-description {
+            font-size: 0.85rem;
+            color: #4b5563;
+            text-align: center;
+            line-height: 1.6;
+            padding: 12px;
+            background: #f9fafb;
+            border-radius: 8px;
+            width: 100%;
+            border-left: 3px solid #3b82f6;
+            min-height: 60px;
+        }
+
+        .editable {
+            outline: none;
+            border: 1px dashed transparent;
+            padding: 2px 4px;
+            border-radius: 4px;
+            transition: border-color 0.2s;
+        }
+
+        .editable:focus {
+            border-color: #3b82f6;
+            background: #eff6ff;
+        }
+
+        .editable:hover {
+            border-color: #cbd5e1;
+        }
+
+        .brand-header {
+            border-bottom: 3px solid #3b82f6;
+            margin-bottom: 25px;
+            padding-bottom: 15px;
+        }
+
+        .footer {
+            border-top: 1px solid #e5e7eb;
+            margin-top: 25px;
+            padding-top: 12px;
+        }
+
+        .last-row {
+            grid-column: 1 / -1;
+            justify-self: center;
+            max-width: 45%;
+        }
+
+        .remove-bg-btn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: #10b981;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-size: 12px;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 0.2s;
+            z-index: 10;
+        }
+
+        .product-card:hover .remove-bg-btn {
+            opacity: 1;
+        }
+
+        .remove-bg-btn:hover {
+            background: #059669;
+        }
+
+        .toolbar {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: white;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            padding: 15px;
+        }
+
+        .toolbar-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+
+        .toolbar-btn:hover {
+            transform: translateY(-2px);
+        }
+
+        @media print {
+            body { background: white; }
+            .no-print { display: none !important; }
+            .a4-page {
+                box-shadow: none;
+                margin: 0;
+                page-break-after: always;
+                page-break-inside: avoid;
+                width: 100%;
+                min-height: 297mm;
+            }
+            .product-image-container {
+                min-height: 350px;
+                max-height: 400px;
+            }
+            .product-image {
+                width: 100% !important;
+                height: auto !important;
+                max-width: 100% !important;
+                max-height: 400px !important;
+                object-fit: contain !important;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Toolbar -->
+    <div class="toolbar no-print">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <i class="fas fa-edit text-2xl text-blue-600"></i>
+                <span class="text-xl font-bold text-gray-800">Product Catalog Editor</span>
+            </div>
+            
+            <div class="flex flex-wrap items-center gap-3">
+                <!-- Text Formatting -->
+                <div class="flex items-center gap-2 border-r pr-3">
+                    <span class="text-sm text-gray-600">Format:</span>
+                    <button onclick="formatText('bold')" class="toolbar-btn bg-gray-100 hover:bg-gray-200 text-gray-700">
+                        <i class="fas fa-bold"></i> Bold
+                    </button>
+                    <button onclick="formatText('italic')" class="toolbar-btn bg-gray-100 hover:bg-gray-200 text-gray-700">
+                        <i class="fas fa-italic"></i> Italic
+                    </button>
+                </div>
+
+                <!-- Remove.bg API Key -->
+                <div class="flex items-center gap-2 border-r pr-3">
+                    <span class="text-sm text-gray-600">API Key:</span>
+                    <input type="text" id="removeBgApiKey" placeholder="remove.bg API Key" 
+                        class="px-3 py-2 border rounded-lg text-sm w-48 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    <a href="https://www.remove.bg/api" target="_blank" class="text-blue-600 text-sm hover:underline">
+                        Get Free Key
+                    </a>
+                </div>
+
+                <!-- Action Buttons -->
+                <button onclick="downloadPDF()" class="toolbar-btn bg-blue-600 hover:bg-blue-700 text-white">
+                    <i class="fas fa-file-pdf"></i> Download PDF
+                </button>
+                <button onclick="window.print()" class="toolbar-btn bg-green-600 hover:bg-green-700 text-white">
+                    <i class="fas fa-print"></i> Print
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Instructions -->
+    <div class="max-w-7xl mx-auto mt-4 mb-4 no-print">
+        <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+            <h3 class="font-bold text-yellow-800 mb-2"><i class="fas fa-info-circle mr-2"></i>How to Use:</h3>
+            <ul class="text-sm text-yellow-700 space-y-1">
+                <li>• <strong>Click</strong> on any text (title, description) to edit it directly</li>
+                <li>• <strong>Click</strong> on the image box to upload a product image</li>
+                <li>• <strong>Hover</strong> over an image and click the green "Remove BG" button to auto-remove background (requires API key)</li>
+                <li>• <strong>Select text</strong> and use Bold/Italic buttons to format</li>
+                <li>• Click <strong>Download PDF</strong> to save your catalog directly</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- Page 1 -->
+    <div class="a4-page page-break" id="page1">
+        <header class="brand-header flex justify-between items-end">
+            <div>
+                <h1 class="editable text-3xl font-bold text-gray-800" contenteditable="true">Creative Bath Bomb Collection</h1>
+                <p class="editable text-gray-500 text-base" contenteditable="true">Product Catalog 2026 • Premium Quality Bath Products</p>
+            </div>
+            <div class="text-right text-sm text-gray-400 editable" contenteditable="true">
+                Page: 01 / 02
+            </div>
+        </header>
+
+        <div class="product-grid">
+            <!-- Product 1 -->
+            <div class="product-card" data-product="1">
+                <button class="remove-bg-btn" onclick="removeBackground(this)">
+                    <i class="fas fa-magic mr-1"></i>Remove BG
+                </button>
+                <div class="product-image-container" onclick="document.getElementById('upload-1').click()">
+                    <img id="image-1" class="product-image" src="" alt="" style="display: none;">
+                    <div id="placeholder-1" class="upload-placeholder">
+                        <i class="fas fa-cloud-upload-alt text-4xl mb-2"></i>
+                        <p>Click to upload image</p>
+                    </div>
+                    <input type="file" id="upload-1" accept="image/*" style="display: none;" onchange="handleImageUpload(this, 1)">
+                </div>
+                <div class="product-description editable" contenteditable="true">
+                    50g*3 pcs bath bombs in a custom card package, package size: 15*13cm, Easter limited edition packaging
+                </div>
+            </div>
+
+            <!-- Product 2 -->
+            <div class="product-card" data-product="2">
+                <button class="remove-bg-btn" onclick="removeBackground(this)">
+                    <i class="fas fa-magic mr-1"></i>Remove BG
+                </button>
+                <div class="product-image-container" onclick="document.getElementById('upload-2').click()">
+                    <img id="image-2" class="product-image" src="" alt="" style="display: none;">
+                    <div id="placeholder-2" class="upload-placeholder">
+                        <i class="fas fa-cloud-upload-alt text-4xl mb-2"></i>
+                        <p>Click to upload image</p>
+                    </div>
+                    <input type="file" id="upload-2" accept="image/*" style="display: none;" onchange="handleImageUpload(this, 2)">
+                </div>
+                <div class="product-description editable" contenteditable="true">
+                    100g Max Reindeer Character Bath Bomb with Raspberry Scent, custom card packaging included
+                </div>
+            </div>
+
+            <!-- Product 3 -->
+            <div class="product-card" data-product="3">
+                <button class="remove-bg-btn" onclick="removeBackground(this)">
+                    <i class="fas fa-magic mr-1"></i>Remove BG
+                </button>
+                <div class="product-image-container" onclick="document.getElementById('upload-3').click()">
+                    <img id="image-3" class="product-image" src="" alt="" style="display: none;">
+                    <div id="placeholder-3" class="upload-placeholder">
+                        <i class="fas fa-cloud-upload-alt text-4xl mb-2"></i>
+                        <p>Click to upload image</p>
+                    </div>
+                    <input type="file" id="upload-3" accept="image/*" style="display: none;" onchange="handleImageUpload(this, 3)">
+                </div>
+                <div class="product-description editable" contenteditable="true">
+                    130g (4.58 oz) 3D Strawberry Shaped Bath Bomb, Sweet Strawberry Fragrance, card packaging
+                </div>
+            </div>
+
+            <!-- Product 4 -->
+            <div class="product-card" data-product="4">
+                <button class="remove-bg-btn" onclick="removeBackground(this)">
+                    <i class="fas fa-magic mr-1"></i>Remove BG
+                </button>
+                <div class="product-image-container" onclick="document.getElementById('upload-4').click()">
+                    <img id="image-4" class="product-image" src="" alt="" style="display: none;">
+                    <div id="placeholder-4" class="upload-placeholder">
+                        <i class="fas fa-cloud-upload-alt text-4xl mb-2"></i>
+                        <p>Click to upload image</p>
+                    </div>
+                    <input type="file" id="upload-4" accept="image/*" style="display: none;" onchange="handleImageUpload(this, 4)">
+                </div>
+                <div class="product-description editable" contenteditable="true">
+                    100g Donut Shaped Bath Bomb with Strawberry Scent, decorated with colorful sprinkles, premium quality
+                </div>
+            </div>
+
+            <!-- Product 5 -->
+            <div class="product-card last-row" data-product="5">
+                <button class="remove-bg-btn" onclick="removeBackground(this)">
+                    <i class="fas fa-magic mr-1"></i>Remove BG
+                </button>
+                <div class="product-image-container" onclick="document.getElementById('upload-5').click()">
+                    <img id="image-5" class="product-image" src="" alt="" style="display: none;">
+                    <div id="placeholder-5" class="upload-placeholder">
+                        <i class="fas fa-cloud-upload-alt text-4xl mb-2"></i>
+                        <p>Click to upload image</p>
+                    </div>
+                    <input type="file" id="upload-5" accept="image/*" style="display: none;" onchange="handleImageUpload(this, 5)">
+                </div>
+                <div class="product-description editable" contenteditable="true">
+                    100g Rainbow Heart Bath Bomb, releases rainbow trail in water, premium card packaging, unique visual effect
+                </div>
+            </div>
+        </div>
+
+        <footer class="footer">
+            <div class="flex justify-between items-center text-xs text-gray-400">
+                <p class="editable" contenteditable="true">© 2026 Bath Products Trading Co., Ltd.</p>
+                <p class="editable" contenteditable="true">Products 1-5 of 10</p>
+                <p class="editable" contenteditable="true">www.yourwebsite.com</p>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Page 2 -->
+    <div class="a4-page" id="page2">
+        <header class="brand-header flex justify-between items-end">
+            <div>
+                <h1 class="editable text-2xl font-bold text-gray-800" contenteditable="true">Creative Bath Bomb Collection</h1>
+                <p class="editable text-gray-500 text-base" contenteditable="true">Product Catalog 2026</p>
+            </div>
+            <div class="text-right text-sm text-gray-400 editable" contenteditable="true">
+                Page: 02 / 02
+            </div>
+        </header>
+
+        <div class="product-grid">
+            <!-- Product 6 -->
+            <div class="product-card" data-product="6">
+                <button class="remove-bg-btn" onclick="removeBackground(this)">
+                    <i class="fas fa-magic mr-1"></i>Remove BG
+                </button>
+                <div class="product-image-container" onclick="document.getElementById('upload-6').click()">
+                    <img id="image-6" class="product-image" src="" alt="" style="display: none;">
+                    <div id="placeholder-6" class="upload-placeholder">
+                        <i class="fas fa-cloud-upload-alt text-4xl mb-2"></i>
+                        <p>Click to upload image</p>
+                    </div>
+                    <input type="file" id="upload-6" accept="image/*" style="display: none;" onchange="handleImageUpload(this, 6)">
+                </div>
+                <div class="product-description editable" contenteditable="true">
+                    100g Pink Star Shaped Bath Bomb with wooden handle, creative gift design, perfect for gifting
+                </div>
+            </div>
+
+            <!-- Product 7 -->
+            <div class="product-card" data-product="7">
+                <button class="remove-bg-btn" onclick="removeBackground(this)">
+                    <i class="fas fa-magic mr-1"></i>Remove BG
+                </button>
+                <div class="product-image-container" onclick="document.getElementById('upload-7').click()">
+                    <img id="image-7" class="product-image" src="" alt="" style="display: none;">
+                    <div id="placeholder-7" class="upload-placeholder">
+                        <i class="fas fa-cloud-upload-alt text-4xl mb-2"></i>
+                        <p>Click to upload image</p>
+                    </div>
+                    <input type="file" id="upload-7" accept="image/*" style="display: none;" onchange="handleImageUpload(this, 7)">
+                </div>
+                <div class="product-description editable" contenteditable="true">
+                    100g Donut Shaped Bath Bomb with Lemon Scent, refreshing citrus fragrance, premium quality
+                </div>
+            </div>
+
+            <!-- Product 8 -->
+            <div class="product-card" data-product="8">
+                <button class="remove-bg-btn" onclick="removeBackground(this)">
+                    <i class="fas fa-magic mr-1"></i>Remove BG
+                </button>
+                <div class="product-image-container" onclick="document.getElementById('upload-8').click()">
+                    <img id="image-8" class="product-image" src="" alt="" style="display: none;">
+                    <div id="placeholder-8" class="upload-placeholder">
+                        <i class="fas fa-cloud-upload-alt text-4xl mb-2"></i>
+                        <p>Click to upload image</p>
+                    </div>
+                    <input type="file" id="upload-8" accept="image/*" style="display: none;" onchange="handleImageUpload(this, 8)">
+                </div>
+                <div class="product-description editable" contenteditable="true">
+                    190g Winnie Pooh Cotton Candy Bath Bomb, sweet cotton candy fragrance, Disney licensed product
+                </div>
+            </div>
+
+            <!-- Product 9 -->
+            <div class="product-card" data-product="9">
+                <button class="remove-bg-btn" onclick="removeBackground(this)">
+                    <i class="fas fa-magic mr-1"></i>Remove BG
+                </button>
+                <div class="product-image-container" onclick="document.getElementById('upload-9').click()">
+                    <img id="image-9" class="product-image" src="" alt="" style="display: none;">
+                    <div id="placeholder-9" class="upload-placeholder">
+                        <i class="fas fa-cloud-upload-alt text-4xl mb-2"></i>
+                        <p>Click to upload image</p>
+                    </div>
+                    <input type="file" id="upload-9" accept="image/*" style="display: none;" onchange="handleImageUpload(this, 9)">
+                </div>
+                <div class="product-description editable" contenteditable="true">
+                    100g Romantic Strawberry Marble Bath Bomb, dermatologically tested, safe and gentle formula
+                </div>
+            </div>
+
+            <!-- Product 10 -->
+            <div class="product-card last-row" data-product="10">
+                <button class="remove-bg-btn" onclick="removeBackground(this)">
+                    <i class="fas fa-magic mr-1"></i>Remove BG
+                </button>
+                <div class="product-image-container" onclick="document.getElementById('upload-10').click()">
+                    <img id="image-10" class="product-image" src="" alt="" style="display: none;">
+                    <div id="placeholder-10" class="upload-placeholder">
+                        <i class="fas fa-cloud-upload-alt text-4xl mb-2"></i>
+                        <p>Click to upload image</p>
+                    </div>
+                    <input type="file" id="upload-10" accept="image/*" style="display: none;" onchange="handleImageUpload(this, 10)">
+                </div>
+                <div class="product-description editable" contenteditable="true">
+                    150g Coconut Pop Bubble Bath Bomb, extremely comfortable and pure experience, MALLO brand premium quality
+                </div>
+            </div>
+        </div>
+
+        <footer class="footer">
+            <div class="flex justify-between items-center text-xs text-gray-400">
+                <p class="editable" contenteditable="true">© 2026 Bath Products Trading Co., Ltd.</p>
+                <p class="editable" contenteditable="true">Products 6-10 of 10</p>
+                <p class="editable" contenteditable="true">www.yourwebsite.com</p>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // Handle image upload
+        function handleImageUpload(input, productId) {
+            const file = input.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = document.getElementById(`image-${productId}`);
+                    const placeholder = document.getElementById(`placeholder-${productId}`);
+                    
+                    img.src = e.target.result;
+                    img.style.display = 'block';
+                    placeholder.style.display = 'none';
+                    
+                    // Calculate and set proper dimensions to maintain aspect ratio
+                    img.onload = function() {
+                        const container = img.closest('.product-image-container');
+                        const containerWidth = container.offsetWidth;
+                        const containerHeight = 350;
+                        const imgAspect = img.naturalWidth / img.naturalHeight;
+                        
+                        // Calculate dimensions maintaining aspect ratio
+                        let displayWidth, displayHeight;
+                        
+                        if (imgAspect > containerWidth / containerHeight) {
+                            // Image is wider, fit to width
+                            displayWidth = containerWidth;
+                            displayHeight = displayWidth / imgAspect;
+                        } else {
+                            // Image is taller, fit to height
+                            displayHeight = containerHeight;
+                            displayWidth = displayHeight * imgAspect;
+                        }
+                        
+                        // Store calculated dimensions as data attributes for PDF generation
+                        img.dataset.calculatedWidth = displayWidth;
+                        img.dataset.calculatedHeight = displayHeight;
+                        img.dataset.aspectRatio = imgAspect;
+                        img.dataset.naturalWidth = img.naturalWidth;
+                        img.dataset.naturalHeight = img.naturalHeight;
+                        
+                        // Set the image to use calculated dimensions
+                        img.style.width = displayWidth + 'px';
+                        img.style.height = displayHeight + 'px';
+                        img.style.objectFit = 'unset';
+                    };
+                }
+                reader.readAsDataURL(file);
+            }
+        }
+
+        // Format selected text
+        function formatText(command) {
+            document.execCommand(command, false, null);
+        }
+
+        // Remove background using remove.bg API
+        async function removeBackground(button) {
+            const apiKey = document.getElementById('removeBgApiKey').value.trim();
+            
+            if (!apiKey) {
+                alert('Please enter your remove.bg API key first!\n\nGet a free API key at: https://www.remove.bg/api');
+                window.open('https://www.remove.bg/api', '_blank');
+                return;
+            }
+
+            const card = button.closest('.product-card');
+            const img = card.querySelector('.product-image');
+            
+            if (!img.src || img.src === '') {
+                alert('Please upload an image first!');
+                return;
+            }
+
+            // Show loading state
+            const originalText = button.innerHTML;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Processing...';
+            button.disabled = true;
+
+            try {
+                // Convert image to blob
+                const response = await fetch(img.src);
+                const blob = await response.blob();
+                
+                // Call remove.bg API
+                const formData = new FormData();
+                formData.append('image_file', blob);
+                formData.append('size', 'auto');
+
+                const removeBgResponse = await fetch('https://api.remove.bg/v1.0/removebg', {
+                    method: 'POST',
+                    headers: {
+                        'X-Api-Key': apiKey
+                    },
+                    body: formData
+                });
+
+                if (!removeBgResponse.ok) {
+                    const errorText = await removeBgResponse.text();
+                    throw new Error(`API Error: ${removeBgResponse.status} - ${errorText}`);
+                }
+
+                const resultBlob = await removeBgResponse.blob();
+                const resultUrl = URL.createObjectURL(resultBlob);
+                
+                // Update image
+                img.src = resultUrl;
+                alert('Background removed successfully!');
+                
+            } catch (error) {
+                console.error('Error removing background:', error);
+                alert('Failed to remove background. Please check:\n1. Your API key is correct\n2. You have not exceeded your monthly limit (50 free credits)\n3. Your internet connection\n\nError: ' + error.message);
+            } finally {
+                button.innerHTML = originalText;
+                button.disabled = false;
+            }
+        }
+
+        // Download as PDF
+        async function downloadPDF() {
+            const { jsPDF } = window.jspdf;
+            
+            // Show loading indicator
+            const downloadBtn = document.querySelector('[onclick="downloadPDF()"]');
+            const originalText = downloadBtn.innerHTML;
+            downloadBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Generating PDF...';
+            downloadBtn.disabled = true;
+
+            try {
+                const pages = document.querySelectorAll('.a4-page');
+                const pdf = new jsPDF('p', 'mm', 'a4');
+                const pdfWidth = 210;
+                const pdfHeight = 297;
+
+                for (let i = 0; i < pages.length; i++) {
+                    const page = pages[i];
+                    
+                    // Clone the page
+                    const clonedPage = page.cloneNode(true);
+                    
+                    // Use calculated dimensions from original images
+                    const originalImages = page.querySelectorAll('.product-image');
+                    const clonedImages = clonedPage.querySelectorAll('.product-image');
+                    
+                    clonedImages.forEach((clonedImg, index) => {
+                        const originalImg = originalImages[index];
+                        if (originalImg.src && originalImg.dataset.calculatedWidth) {
+                            clonedImg.style.width = originalImg.dataset.calculatedWidth + 'px';
+                            clonedImg.style.height = originalImg.dataset.calculatedHeight + 'px';
+                            clonedImg.style.objectFit = 'unset';
+                        }
+                    });
+                    
+                    // Temporarily add cloned page to body
+                    const tempContainer = document.createElement('div');
+                    tempContainer.style.position = 'fixed';
+                    tempContainer.style.left = '-9999px';
+                    tempContainer.style.top = '0';
+                    tempContainer.style.width = page.offsetWidth + 'px';
+                    tempContainer.appendChild(clonedPage);
+                    document.body.appendChild(tempContainer);
+                    
+                    // Render canvas
+                    const canvas = await html2canvas(clonedPage, {
+                        scale: 2.5,
+                        useCORS: true,
+                        allowTaint: true,
+                        logging: false,
+                        backgroundColor: '#ffffff',
+                        width: page.offsetWidth,
+                        height: page.offsetHeight
+                    });
+                    
+                    // Remove temp container
+                    document.body.removeChild(tempContainer);
+                    
+                    const imgData = canvas.toDataURL('image/jpeg', 0.98);
+                    
+                    // Add new page for each page element (except first)
+                    if (i > 0) {
+                        pdf.addPage();
+                    }
+                    
+                    // Add image to fill the entire A4 page
+                    pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+                }
+
+                // Download PDF
+                pdf.save('product-catalog.pdf');
+                alert('PDF generated successfully!');
+                
+            } catch (error) {
+                console.error('Error generating PDF:', error);
+                alert('Failed to generate PDF. Please try again.\nError: ' + error.message);
+            } finally {
+                downloadBtn.innerHTML = originalText;
+                downloadBtn.disabled = false;
+            }
+        }
+
+        // Auto-save API key to localStorage
+        document.getElementById('removeBgApiKey').addEventListener('change', function() {
+            localStorage.setItem('removeBgApiKey', this.value);
+        });
+
+        // Load API key from localStorage
+        window.addEventListener('load', function() {
+            const savedKey = localStorage.getItem('removeBgApiKey');
+            if (savedKey) {
+                document.getElementById('removeBgApiKey').value = savedKey;
+            }
+        });
+    </script>
+
+</body>
+</html>
